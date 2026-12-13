@@ -1,0 +1,6 @@
+{
+  "name": "کلاس مجازی",
+  "description": "پلتفرم کلاس مجازی و جلسات تصویری آنلاین با طراحی، آیکون‌ها و افکت‌های صوتی دقیق Google Meet و پشتیبانی از بیش از ۱۰ شرکت‌کننده همزمان",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
