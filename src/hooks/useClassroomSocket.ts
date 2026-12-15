@@ -25,6 +25,7 @@ interface JoinPayload {
 interface UseClassroomSocketOptions {
   localStream: MediaStream | null;
   onForceMuted?: (byHostName: string) => void;
+  onMicGranted?: (byHostName: string) => void;
   onRemovedFromRoom?: (reason: 'removed' | 'ended', byName?: string) => void;
   onToast?: (msg: string) => void;
 }
@@ -34,7 +35,7 @@ const RTC_CONFIG: RTCConfiguration = {
 };
 
 export function useClassroomSocket(options: UseClassroomSocketOptions) {
-  const { localStream, onForceMuted, onRemovedFromRoom, onToast } = options;
+  const { localStream, onForceMuted, onMicGranted, onRemovedFromRoom, onToast } = options;
 
   const [connected, setConnected] = useState(false);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
@@ -47,11 +48,11 @@ export function useClassroomSocket(options: UseClassroomSocketOptions) {
   const reconnectTimerRef = useRef<number | null>(null);
   const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const localStreamRef = useRef<MediaStream | null>(localStream);
-  const callbacksRef = useRef({ onForceMuted, onRemovedFromRoom, onToast });
+  const callbacksRef = useRef({ onForceMuted, onMicGranted, onRemovedFromRoom, onToast });
 
   useEffect(() => {
-    callbacksRef.current = { onForceMuted, onRemovedFromRoom, onToast };
-  }, [onForceMuted, onRemovedFromRoom, onToast]);
+    callbacksRef.current = { onForceMuted, onMicGranted, onRemovedFromRoom, onToast };
+  }, [onForceMuted, onMicGranted, onRemovedFromRoom, onToast]);
 
   const sendRaw = useCallback((payload: unknown) => {
     const ws = wsRef.current;
@@ -274,6 +275,13 @@ export function useClassroomSocket(options: UseClassroomSocketOptions) {
         const byHostName = String(data.byHostName || 'میزبان');
         meetSounds.play('micOff');
         callbacksRef.current.onForceMuted?.(byHostName);
+        return;
+      }
+
+      if (type === 'host:mic-granted') {
+        const byHostName = String(data.byHostName || 'استاد');
+        meetSounds.play('micGranted');
+        callbacksRef.current.onMicGranted?.(byHostName);
         return;
       }
 
@@ -602,6 +610,8 @@ export function useClassroomSocket(options: UseClassroomSocketOptions) {
   }, [sendRaw]);
 
   const muteAll = useCallback(() => sendRaw({ type: 'host:mute-all' }), [sendRaw]);
+  const grantMic = useCallback((targetId: string) => sendRaw({ type: 'host:grant-mic', targetId }), [sendRaw]);
+  const revokeMic = useCallback((targetId: string) => sendRaw({ type: 'host:revoke-mic', targetId }), [sendRaw]);
   const muteParticipant = useCallback((targetId: string) => sendRaw({ type: 'host:mute-participant', targetId }), [sendRaw]);
   const lowerHand = useCallback((targetId: string) => sendRaw({ type: 'host:lower-hand', targetId }), [sendRaw]);
   const lowerAllHands = useCallback(() => sendRaw({ type: 'host:lower-all-hands' }), [sendRaw]);
@@ -631,6 +641,8 @@ export function useClassroomSocket(options: UseClassroomSocketOptions) {
     sendWhiteboardStroke,
     clearWhiteboard,
     muteAll,
+    grantMic,
+    revokeMic,
     muteParticipant,
     lowerHand,
     lowerAllHands,

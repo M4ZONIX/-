@@ -4,13 +4,32 @@ export type LayoutMode = 'auto' | 'tiled' | 'spotlight' | 'sidebar';
 
 export type SidebarTab = 'none' | 'details' | 'people' | 'chat' | 'activities';
 
-export type BackgroundEffect = 'none' | 'blur-light' | 'blur-strong' | 'classroom' | 'library';
+export type BackgroundEffect =
+  | 'none'
+  | 'blur-light'
+  | 'blur-strong'
+  | 'classroom'
+  | 'library'
+  | 'aurora'
+  | 'sunset';
+
+export type VideoFilter = 'normal' | 'warm' | 'cool' | 'bw' | 'vivid';
+
+export type VideoOverlayEffect = 'none' | 'sparkles' | 'confetti' | 'snow' | 'hearts' | 'studio-ring';
+
+export interface VisualEffectsConfig {
+  background: BackgroundEffect;
+  filter: VideoFilter;
+  overlay: VideoOverlayEffect;
+  studioLight: boolean;
+}
 
 export interface Participant {
   id: string;
   name: string;
   role: ParticipantRole;
   micOn: boolean;
+  canSpeak: boolean;
   camOn: boolean;
   handRaised: boolean;
   handRaisedAt: number | null;

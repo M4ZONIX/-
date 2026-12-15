@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -30,14 +31,14 @@ const CAROUSEL_SLIDES = [
   {
     title: 'ظرفیت بالا برای کلاس‌های ۱۰ نفر و بیشتر',
     description:
-      'چیدمان هوشمند کاشی‌بندی خودکار، کنترل‌های میزبان، تخته سفید مشترک و نظرسنجی زنده برای مدیریت کلاس‌های شلوغ.',
+      'چیدمان هوشمند کاشی‌بندی خودکار، تخته سفید اختصاصی استاد و نظرسنجی زنده برای مدیریت کلاس‌های شلوغ.',
     accent: '#1e8e3e',
     type: 'grid' as const,
   },
   {
     title: 'کلاس خود را امن و منظم نگه دارید',
     description:
-      'بدون اجازه میزبان، کنترل صدای کلاس را در دست بگیرید، دسترسی چت را مدیریت کنید و ورود افراد جدید را قفل کنید.',
+      'دانشجویان با بلند کردن دست و تایید استاد صحبت می‌کنند، دسترسی چت قابل مدیریت است و ورود جدید قفل می‌شود.',
     accent: '#e37400',
     type: 'shield' as const,
   },
@@ -129,19 +130,19 @@ export const MeetLanding: React.FC<MeetLandingProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-white text-[#202124] flex flex-col">
+    <div className="min-h-[100dvh] bg-white text-[#202124] flex flex-col">
       {/* Top Bar — Exact Google Meet Header */}
-      <header className="w-full px-6 py-4 flex items-center justify-between gap-4 border-b border-transparent">
+      <header className="w-full px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-4 border-b border-transparent">
         <div className="flex items-center gap-3 shrink-0">
           <MeetBrandLogo className="w-9 h-9" />
           <div className="flex items-baseline gap-1.5">
-            <span className="text-[22px] font-medium text-[#5f6368] tracking-tight whitespace-nowrap">
+            <span className="text-[20px] sm:text-[22px] font-medium text-[#5f6368] tracking-tight whitespace-nowrap">
               کلاس مجازی
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 sm:gap-5 text-[#5f6368]">
+        <div className="flex items-center gap-2 sm:gap-5 text-[#5f6368]">
           <span className="hidden sm:inline-block text-sm md:text-base font-normal tabular-nums whitespace-nowrap">
             {headerTime}
           </span>
@@ -149,7 +150,7 @@ export const MeetLanding: React.FC<MeetLandingProps> = ({
             type="button"
             onClick={onOpenSettings}
             aria-label="تنظیمات صدا و افکت‌ها"
-            className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-[#f1f3f4] text-[#5f6368] transition-colors"
+            className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center hover:bg-[#f1f3f4] text-[#5f6368] transition-colors"
             title="تنظیمات صدا و تصویر"
           >
             <Volume2 className="w-5 h-5" />
@@ -158,7 +159,7 @@ export const MeetLanding: React.FC<MeetLandingProps> = ({
             type="button"
             onClick={onOpenSettings}
             aria-label="تنظیمات کلاس مجازی"
-            className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-[#f1f3f4] text-[#5f6368] transition-colors"
+            className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center hover:bg-[#f1f3f4] text-[#5f6368] transition-colors"
             title="تنظیمات"
           >
             <Settings className="w-5 h-5" />
@@ -167,7 +168,7 @@ export const MeetLanding: React.FC<MeetLandingProps> = ({
       </header>
 
       {/* Main Hero — Exact Google Meet Two-Column Split */}
-      <main className="flex-1 flex items-center justify-center px-6 md:px-12 lg:px-20 py-8">
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 md:px-12 lg:px-20 py-6 sm:py-8">
         <div className="w-full max-w-[1240px] grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
           {/* Primary Action Column */}
           <div className="lg:col-span-6 flex flex-col items-start text-right">
@@ -207,34 +208,40 @@ export const MeetLanding: React.FC<MeetLandingProps> = ({
                   <span>جلسه جدید</span>
                 </button>
 
-                {menuOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 top-14 z-30 w-64 bg-white rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.16)] border border-[#dadce0] py-2"
-                  >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={handleCreateLaterLink}
-                      className="w-full px-4 py-3 text-right text-sm text-[#202124] hover:bg-[#f1f3f4] flex items-center gap-3 transition-colors"
+                <AnimatePresence>
+                  {menuOpen && (
+                    <motion.div
+                      role="menu"
+                      initial={{ opacity: 0, scale: 0.95, y: -6 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.96, y: -4 }}
+                      transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                      className="absolute right-0 top-14 z-30 w-64 bg-white rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.16)] border border-[#dadce0] py-2"
                     >
-                      <Link2 className="w-5 h-5 text-[#5f6368]" />
-                      <span>ایجاد جلسه برای بعد</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={handleStartInstantMeeting}
-                      className="w-full px-4 py-3 text-right text-sm text-[#202124] hover:bg-[#f1f3f4] flex items-center gap-3 transition-colors"
-                    >
-                      <Plus className="w-5 h-5 text-[#5f6368]" />
-                      <span>شروع کلاس فوری</span>
-                    </button>
-                  </div>
-                )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleCreateLaterLink}
+                        className="w-full px-4 py-3 text-right text-sm text-[#202124] hover:bg-[#f1f3f4] flex items-center gap-3 transition-colors"
+                      >
+                        <Link2 className="w-5 h-5 text-[#5f6368]" />
+                        <span>ایجاد جلسه برای بعد</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleStartInstantMeeting}
+                        className="w-full px-4 py-3 text-right text-sm text-[#202124] hover:bg-[#f1f3f4] flex items-center gap-3 transition-colors"
+                      >
+                        <Plus className="w-5 h-5 text-[#5f6368]" />
+                        <span>شروع کلاس فوری</span>
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
-              <form onSubmit={handleJoinWithCode} className="flex items-center gap-2 flex-1 min-w-[270px] max-w-[400px]">
+              <form onSubmit={handleJoinWithCode} className="flex items-center gap-2 basis-full sm:basis-auto sm:flex-1 sm:min-w-[270px] max-w-[400px]">
                 <div className="relative flex-1">
                   <Keyboard className="w-5 h-5 text-[#5f6368] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <label htmlFor="meeting-code-input" className="sr-only">
@@ -289,7 +296,7 @@ export const MeetLanding: React.FC<MeetLandingProps> = ({
 
           {/* Right Carousel Visual — Exact Google Meet Circular Showcase */}
           <div className="lg:col-span-6 flex flex-col items-center">
-            <div className="flex items-center justify-center gap-3 sm:gap-5 w-full">
+            <div className="flex items-center justify-center gap-2 sm:gap-5 w-full">
               <button
                 type="button"
                 aria-label="اسلاید قبلی"
@@ -301,54 +308,65 @@ export const MeetLanding: React.FC<MeetLandingProps> = ({
                 <ChevronRight className="w-6 h-6" />
               </button>
 
-              <div className="w-[270px] h-[270px] sm:w-[330px] sm:h-[330px] rounded-full bg-[#e8f0fe] flex items-center justify-center relative overflow-hidden shrink-0">
-                {slide.type === 'link' && (
-                  <svg viewBox="0 0 260 260" className="w-full h-full" aria-hidden="true">
-                    <circle cx="130" cy="130" r="115" fill="#d2e3fc" opacity="0.5" />
-                    <rect x="44" y="74" width="172" height="112" rx="14" fill="#ffffff" stroke="#dadce0" strokeWidth="2" />
-                    <rect x="62" y="96" width="84" height="52" rx="8" fill="#e8f0fe" />
-                    <circle cx="104" cy="116" r="14" fill="#1a73e8" />
-                    <path d="M84 146c4-11 36-11 40 0" fill="#1a73e8" />
-                    <rect x="156" y="96" width="44" height="24" rx="6" fill="#34a853" opacity="0.2" />
-                    <rect x="156" y="124" width="44" height="24" rx="6" fill="#fbbc04" opacity="0.3" />
-                    <circle cx="192" cy="176" r="24" fill="#1a73e8" />
-                    <path d="M184 176h16M192 168v16" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" />
-                  </svg>
-                )}
-                {slide.type === 'grid' && (
-                  <svg viewBox="0 0 260 260" className="w-full h-full" aria-hidden="true">
-                    <circle cx="130" cy="130" r="115" fill="#ceead6" opacity="0.5" />
-                    <rect x="42" y="64" width="176" height="132" rx="14" fill="#202124" />
-                    <rect x="54" y="78" width="46" height="32" rx="5" fill="#1a73e8" />
-                    <rect x="107" y="78" width="46" height="32" rx="5" fill="#34a853" />
-                    <rect x="160" y="78" width="46" height="32" rx="5" fill="#e37400" />
-                    <rect x="54" y="116" width="46" height="32" rx="5" fill="#9334e6" />
-                    <rect x="107" y="116" width="46" height="32" rx="5" fill="#ea4335" />
-                    <rect x="160" y="116" width="46" height="32" rx="5" fill="#00897b" />
-                    <rect x="54" y="154" width="46" height="28" rx="5" fill="#3c4043" />
-                    <rect x="107" y="154" width="46" height="28" rx="5" fill="#3c4043" />
-                    <rect x="160" y="154" width="46" height="28" rx="5" fill="#3c4043" />
-                  </svg>
-                )}
-                {slide.type === 'shield' && (
-                  <svg viewBox="0 0 260 260" className="w-full h-full" aria-hidden="true">
-                    <circle cx="130" cy="130" r="115" fill="#fef7e0" opacity="0.7" />
-                    <path
-                      d="M130 52l62 24v46c0 42-26 78-62 90-36-12-62-48-62-90V76l62-24z"
-                      fill="#ffffff"
-                      stroke="#1a73e8"
-                      strokeWidth="4"
-                    />
-                    <path
-                      d="M112 130l13 13 25-27"
-                      fill="none"
-                      stroke="#34a853"
-                      strokeWidth="6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                )}
+              <div className="w-[220px] h-[220px] sm:w-[330px] sm:h-[330px] rounded-full bg-[#e8f0fe] flex items-center justify-center relative overflow-hidden shrink-0">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={slide.type}
+                    initial={{ opacity: 0, scale: 0.92 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.94 }}
+                    transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                    className="w-full h-full"
+                  >
+                    {slide.type === 'link' && (
+                      <svg viewBox="0 0 260 260" className="w-full h-full" aria-hidden="true">
+                        <circle cx="130" cy="130" r="115" fill="#d2e3fc" opacity="0.5" />
+                        <rect x="44" y="74" width="172" height="112" rx="14" fill="#ffffff" stroke="#dadce0" strokeWidth="2" />
+                        <rect x="62" y="96" width="84" height="52" rx="8" fill="#e8f0fe" />
+                        <circle cx="104" cy="116" r="14" fill="#1a73e8" />
+                        <path d="M84 146c4-11 36-11 40 0" fill="#1a73e8" />
+                        <rect x="156" y="96" width="44" height="24" rx="6" fill="#34a853" opacity="0.2" />
+                        <rect x="156" y="124" width="44" height="24" rx="6" fill="#fbbc04" opacity="0.3" />
+                        <circle cx="192" cy="176" r="24" fill="#1a73e8" />
+                        <path d="M184 176h16M192 168v16" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" />
+                      </svg>
+                    )}
+                    {slide.type === 'grid' && (
+                      <svg viewBox="0 0 260 260" className="w-full h-full" aria-hidden="true">
+                        <circle cx="130" cy="130" r="115" fill="#ceead6" opacity="0.5" />
+                        <rect x="42" y="64" width="176" height="132" rx="14" fill="#202124" />
+                        <rect x="54" y="78" width="46" height="32" rx="5" fill="#1a73e8" />
+                        <rect x="107" y="78" width="46" height="32" rx="5" fill="#34a853" />
+                        <rect x="160" y="78" width="46" height="32" rx="5" fill="#e37400" />
+                        <rect x="54" y="116" width="46" height="32" rx="5" fill="#9334e6" />
+                        <rect x="107" y="116" width="46" height="32" rx="5" fill="#ea4335" />
+                        <rect x="160" y="116" width="46" height="32" rx="5" fill="#00897b" />
+                        <rect x="54" y="154" width="46" height="28" rx="5" fill="#3c4043" />
+                        <rect x="107" y="154" width="46" height="28" rx="5" fill="#3c4043" />
+                        <rect x="160" y="154" width="46" height="28" rx="5" fill="#3c4043" />
+                      </svg>
+                    )}
+                    {slide.type === 'shield' && (
+                      <svg viewBox="0 0 260 260" className="w-full h-full" aria-hidden="true">
+                        <circle cx="130" cy="130" r="115" fill="#fef7e0" opacity="0.7" />
+                        <path
+                          d="M130 52l62 24v46c0 42-26 78-62 90-36-12-62-48-62-90V76l62-24z"
+                          fill="#ffffff"
+                          stroke="#1a73e8"
+                          strokeWidth="4"
+                        />
+                        <path
+                          d="M112 130l13 13 25-27"
+                          fill="none"
+                          stroke="#34a853"
+                          strokeWidth="6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    )}
+                  </motion.div>
+                </AnimatePresence>
               </div>
 
               <button
@@ -361,10 +379,19 @@ export const MeetLanding: React.FC<MeetLandingProps> = ({
               </button>
             </div>
 
-            <div className="mt-6 text-center max-w-[380px]">
-              <h2 className="text-[22px] font-normal text-[#202124] mb-2">{slide.title}</h2>
-              <p className="text-sm leading-6 text-[#5f6368]">{slide.description}</p>
-            </div>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={slide.title}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                className="mt-6 text-center max-w-[380px]"
+              >
+                <h2 className="text-[22px] font-normal text-[#202124] mb-2">{slide.title}</h2>
+                <p className="text-sm leading-6 text-[#5f6368]">{slide.description}</p>
+              </motion.div>
+            </AnimatePresence>
 
             <div className="flex items-center gap-2 mt-4">
               {CAROUSEL_SLIDES.map((item, idx) => (
@@ -384,65 +411,77 @@ export const MeetLanding: React.FC<MeetLandingProps> = ({
       </main>
 
       {/* Created Link Dialog — Exact Meet "Here's your joining info" Modal */}
-      {createdLinkModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="share-link-dialog-title"
-            className="w-full max-w-md bg-white rounded-2xl p-6 shadow-2xl border border-[#dadce0]"
+      <AnimatePresence>
+        {createdLinkModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4"
           >
-            <div className="flex items-center justify-between mb-3">
-              <h3 id="share-link-dialog-title" className="text-lg font-medium text-[#202124]">
-                اطلاعات پیوستن به کلاس شما
-              </h3>
-              <button
-                type="button"
-                onClick={() => setCreatedLinkModal(null)}
-                className="w-9 h-9 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] flex items-center justify-center"
-                aria-label="بستن پنجره"
-              >
-                ✕
-              </button>
-            </div>
-            <p className="text-sm text-[#5f6368] mb-4 leading-6">
-              این لینک را برای دانشجویان و شرکت‌کنندگان ارسال کنید تا مستقیماً وارد کلاس شوند:
-            </p>
-            <div className="bg-[#f1f3f4] rounded-lg px-3.5 py-3 flex items-center justify-between gap-2 mb-5">
-              <span dir="ltr" className="text-sm font-mono-code text-[#202124] truncate">
-                {shareUrl}
-              </span>
-              <button
-                type="button"
-                onClick={copyShareUrl}
-                className="px-3 py-1.5 rounded-md bg-white border border-[#dadce0] text-xs font-medium text-[#1a73e8] hover:bg-[#e8f0fe] shrink-0"
-              >
-                {copiedLink ? 'کپی شد' : 'کپی لینک'}
-              </button>
-            </div>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setCreatedLinkModal(null)}
-                className="px-4 py-2 rounded-md text-sm font-medium text-[#5f6368] hover:bg-[#f1f3f4]"
-              >
-                بستن
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const id = createdLinkModal;
-                  setCreatedLinkModal(null);
-                  onEnterLobby(id, { asHost: true, title: titleInput.trim() || 'کلاس مجازی' });
-                }}
-                className="px-5 py-2 rounded-md text-sm font-medium bg-[#1a73e8] text-white hover:bg-[#1557b0]"
-              >
-                ورود به کلاس
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="share-link-dialog-title"
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 8 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+              className="w-full max-w-md bg-white rounded-2xl p-6 shadow-2xl border border-[#dadce0]"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <h3 id="share-link-dialog-title" className="text-lg font-medium text-[#202124]">
+                  اطلاعات پیوستن به کلاس شما
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setCreatedLinkModal(null)}
+                  className="w-9 h-9 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] flex items-center justify-center"
+                  aria-label="بستن پنجره"
+                >
+                  ✕
+                </button>
+              </div>
+              <p className="text-sm text-[#5f6368] mb-4 leading-6">
+                این لینک را برای دانشجویان و شرکت‌کنندگان ارسال کنید تا مستقیماً وارد کلاس شوند:
+              </p>
+              <div className="bg-[#f1f3f4] rounded-lg px-3.5 py-3 flex items-center justify-between gap-2 mb-5">
+                <span dir="ltr" className="text-sm font-mono-code text-[#202124] truncate">
+                  {shareUrl}
+                </span>
+                <button
+                  type="button"
+                  onClick={copyShareUrl}
+                  className="px-3 py-1.5 rounded-md bg-white border border-[#dadce0] text-xs font-medium text-[#1a73e8] hover:bg-[#e8f0fe] shrink-0"
+                >
+                  {copiedLink ? 'کپی شد' : 'کپی لینک'}
+                </button>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCreatedLinkModal(null)}
+                  className="px-4 py-2 rounded-md text-sm font-medium text-[#5f6368] hover:bg-[#f1f3f4]"
+                >
+                  بستن
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = createdLinkModal;
+                    setCreatedLinkModal(null);
+                    onEnterLobby(id, { asHost: true, title: titleInput.trim() || 'کلاس مجازی' });
+                  }}
+                  className="px-5 py-2 rounded-md text-sm font-medium bg-[#1a73e8] text-white hover:bg-[#1557b0]"
+                >
+                  ورود به کلاس
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

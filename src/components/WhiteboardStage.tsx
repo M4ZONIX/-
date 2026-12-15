@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eraser, Highlighter, PenTool, Trash2, X } from 'lucide-react';
+import { Eraser, Eye, Highlighter, PenTool, Trash2, X } from 'lucide-react';
 import type { WhiteboardPoint, WhiteboardStroke } from '../shared/types.ts';
 
 interface WhiteboardStageProps {
@@ -28,7 +28,6 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
   const drawingRef = useRef(false);
   const activePointsRef = useRef<WhiteboardPoint[]>([]);
 
-  // Redraw all strokes onto normalized canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -41,7 +40,6 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle dot grid like Jamboard / Meet Whiteboard
     ctx.fillStyle = '#e8eaed';
     for (let x = 24; x < w; x += 28) {
       for (let y = 24; y < h; y += 28) {
@@ -98,13 +96,14 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!canControl) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     drawingRef.current = true;
     activePointsRef.current = [getNormalizedPoint(e)];
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current) return;
+    if (!canControl || !drawingRef.current) return;
     const pt = getNormalizedPoint(e);
     const pts = activePointsRef.current;
     const prev = pts[pts.length - 1];
@@ -136,7 +135,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
   };
 
   const finishStroke = () => {
-    if (!drawingRef.current) return;
+    if (!canControl || !drawingRef.current) return;
     drawingRef.current = false;
     if (activePointsRef.current.length > 0) {
       onAddStroke({
@@ -152,101 +151,108 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
   };
 
   return (
-    <div className="w-full h-full rounded-xl bg-white overflow-hidden flex flex-col shadow-xl border border-white/10">
-      {/* Whiteboard Toolbar */}
+    <div className="w-full h-full rounded-2xl bg-white overflow-hidden flex flex-col shadow-xl border border-white/10">
+      {/* Host-only Whiteboard Toolbar / Student Read-only Header */}
       <div className="px-3 py-2 bg-[#f8f9fa] border-b border-[#dadce0] flex items-center justify-between gap-2 text-[#202124] overflow-x-auto">
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs sm:text-sm font-medium text-[#202124] whitespace-nowrap hidden xl:inline">
-            تخته سفید
-          </span>
-          <div className="flex items-center gap-0.5 bg-white border border-[#dadce0] rounded-lg p-0.5">
-            <button
-              type="button"
-              onClick={() => setTool('pen')}
-              aria-label="قلم"
-              className={`w-8 h-8 rounded flex items-center justify-center transition-colors ${
-                tool === 'pen' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-[#5f6368] hover:bg-[#f1f3f4]'
-              }`}
-            >
-              <PenTool className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setTool('highlighter')}
-              aria-label="هایلایتر"
-              className={`w-8 h-8 rounded flex items-center justify-center transition-colors ${
-                tool === 'highlighter'
-                  ? 'bg-[#e8f0fe] text-[#1a73e8]'
-                  : 'text-[#5f6368] hover:bg-[#f1f3f4]'
-              }`}
-            >
-              <Highlighter className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setTool('eraser')}
-              aria-label="پاک‌کن"
-              className={`w-8 h-8 rounded flex items-center justify-center transition-colors ${
-                tool === 'eraser'
-                  ? 'bg-[#e8f0fe] text-[#1a73e8]'
-                  : 'text-[#5f6368] hover:bg-[#f1f3f4]'
-              }`}
-            >
-              <Eraser className="w-4 h-4" />
-            </button>
-          </div>
+        {canControl ? (
+          <>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-xs sm:text-sm font-medium text-[#202124] whitespace-nowrap hidden xl:inline">
+                تخته سفید استاد
+              </span>
+              <div className="flex items-center gap-0.5 bg-white border border-[#dadce0] rounded-lg p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setTool('pen')}
+                  aria-label="قلم"
+                  className={`min-w-[36px] min-h-[36px] rounded flex items-center justify-center transition-colors ${
+                    tool === 'pen' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-[#5f6368] hover:bg-[#f1f3f4]'
+                  }`}
+                >
+                  <PenTool className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTool('highlighter')}
+                  aria-label="هایلایتر"
+                  className={`min-w-[36px] min-h-[36px] rounded flex items-center justify-center transition-colors ${
+                    tool === 'highlighter'
+                      ? 'bg-[#e8f0fe] text-[#1a73e8]'
+                      : 'text-[#5f6368] hover:bg-[#f1f3f4]'
+                  }`}
+                >
+                  <Highlighter className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTool('eraser')}
+                  aria-label="پاک‌کن"
+                  className={`min-w-[36px] min-h-[36px] rounded flex items-center justify-center transition-colors ${
+                    tool === 'eraser' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-[#5f6368] hover:bg-[#f1f3f4]'
+                  }`}
+                >
+                  <Eraser className="w-4 h-4" />
+                </button>
+              </div>
 
-          {/* Color Palette */}
-          <div className="flex items-center gap-1.5">
-            {PEN_COLORS.map((c) => (
+              <div className="flex items-center gap-1.5">
+                {PEN_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={`رنگ ${c}`}
+                    onClick={() => {
+                      setColor(c);
+                      if (tool === 'eraser') setTool('pen');
+                    }}
+                    className={`w-5 h-5 rounded-full transition-transform shrink-0 ${
+                      color === c && tool !== 'eraser' ? 'ring-2 ring-offset-1 ring-[#1a73e8] scale-110' : ''
+                    }`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+              </div>
+
+              <select
+                aria-label="ضخامت قلم"
+                value={width}
+                onChange={(e) => setWidth(Number(e.target.value))}
+                className="h-9 px-2 rounded border border-[#dadce0] text-xs bg-white text-[#202124]"
+              >
+                <option value={2}>نازک</option>
+                <option value={4}>متوسط</option>
+                <option value={8}>ضخیم</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
-                key={c}
                 type="button"
-                aria-label={`رنگ ${c}`}
-                onClick={() => {
-                  setColor(c);
-                  if (tool === 'eraser') setTool('pen');
-                }}
-                className={`w-5 h-5 rounded-full transition-transform shrink-0 ${
-                  color === c && tool !== 'eraser' ? 'ring-2 ring-offset-1 ring-[#1a73e8] scale-110' : ''
-                }`}
-                style={{ backgroundColor: c }}
-              />
-            ))}
+                onClick={onClearBoard}
+                className="h-9 px-2.5 rounded-md text-xs font-medium text-[#d93025] hover:bg-[#fce8e6] inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>پاک کردن</span>
+              </button>
+              <button
+                type="button"
+                onClick={onCloseBoard}
+                className="h-9 px-3 rounded-md text-xs font-medium bg-[#1a73e8] text-white hover:bg-[#1557b0] inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>بستن تخته</span>
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="w-full flex items-center justify-between py-1">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#202124]">
+              <Eye className="w-4 h-4 text-[#1a73e8]" />
+              <span>تخته سفید استاد</span>
+            </div>
+            <span className="text-xs text-[#5f6368]">نمای مشاهده برای دانشجو</span>
           </div>
-
-          <select
-            aria-label="ضخامت قلم"
-            value={width}
-            onChange={(e) => setWidth(Number(e.target.value))}
-            className="h-8 px-2 rounded border border-[#dadce0] text-xs bg-white text-[#202124]"
-          >
-            <option value={2}>نازک</option>
-            <option value={4}>متوسط</option>
-            <option value={8}>ضخیم</option>
-          </select>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={onClearBoard}
-            className="h-8 px-2.5 rounded-md text-xs font-medium text-[#d93025] hover:bg-[#fce8e6] inline-flex items-center gap-1 transition-colors whitespace-nowrap"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>پاک کردن</span>
-          </button>
-          {canControl && (
-            <button
-              type="button"
-              onClick={onCloseBoard}
-              className="h-8 px-3 rounded-md text-xs font-medium bg-[#1a73e8] text-white hover:bg-[#1557b0] inline-flex items-center gap-1 transition-colors whitespace-nowrap"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>بستن تخته</span>
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
       {/* Canvas */}
@@ -259,7 +265,9 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
           onPointerMove={handlePointerMove}
           onPointerUp={finishStroke}
           onPointerCancel={finishStroke}
-          className="w-full h-full touch-none cursor-crosshair block"
+          className={`w-full h-full touch-none block ${
+            canControl ? 'cursor-crosshair' : 'cursor-default pointer-events-none'
+          }`}
         />
       </div>
     </div>

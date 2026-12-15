@@ -27,14 +27,14 @@ export const PostCallScreen: React.FC<PostCallScreenProps> = ({
         : 'از کلاس خارج شدید';
 
   return (
-    <div className="min-h-screen bg-white text-[#202124] flex flex-col">
-      <header className="px-6 py-4 flex items-center gap-3">
+    <div className="min-h-[100dvh] bg-white text-[#202124] flex flex-col pb-[env(safe-area-inset-bottom)]">
+      <header className="px-4 sm:px-6 py-4 flex items-center gap-3">
         <MeetBrandLogo className="w-8 h-8" />
         <span className="text-xl font-medium text-[#5f6368]">کلاس مجازی</span>
       </header>
 
-      <main className="flex-1 flex flex-col items-center justify-center px-6 pb-16 text-center">
-        <h1 className="text-[28px] sm:text-[34px] font-normal text-[#202124] mb-3">{heading}</h1>
+      <main className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 pb-16 text-center">
+        <h1 className="text-[24px] sm:text-[34px] font-normal text-[#202124] mb-3">{heading}</h1>
         <p dir="ltr" className="text-sm font-mono-code text-[#5f6368] mb-7">
           {roomId}
         </p>
@@ -44,7 +44,7 @@ export const PostCallScreen: React.FC<PostCallScreenProps> = ({
             <button
               type="button"
               onClick={onRejoin}
-              className="h-11 px-6 rounded-md border border-[#dadce0] hover:bg-[#f1f3f4] text-[#1a73e8] font-medium text-sm transition-colors"
+              className="min-h-[44px] px-6 rounded-xl border border-[#dadce0] hover:bg-[#f1f3f4] text-[#1a73e8] font-medium text-sm transition-colors"
             >
               بازگشت به کلاس
             </button>
@@ -52,13 +52,13 @@ export const PostCallScreen: React.FC<PostCallScreenProps> = ({
           <button
             type="button"
             onClick={onReturnHome}
-            className="h-11 px-6 rounded-md bg-[#1a73e8] hover:bg-[#1557b0] text-white font-medium text-sm shadow-sm transition-colors"
+            className="min-h-[44px] px-6 rounded-xl bg-[#1a73e8] hover:bg-[#1557b0] text-white font-medium text-sm shadow-sm transition-colors"
           >
             بازگشت به صفحه اصلی
           </button>
         </div>
 
-        <div className="w-full max-w-sm rounded-xl border border-[#dadce0] p-5 bg-[#f8f9fa]">
+        <div className="w-full max-w-sm rounded-2xl border border-[#dadce0] p-5 bg-[#f8f9fa]">
           <p className="text-sm font-medium text-[#202124] mb-3">
             کیفیت صدا و تصویر در این جلسه چطور بود؟
           </p>
@@ -69,7 +69,7 @@ export const PostCallScreen: React.FC<PostCallScreenProps> = ({
                 type="button"
                 aria-label={`امتیاز ${star} از ۵`}
                 onClick={() => setRating(star)}
-                className="w-10 h-10 rounded-full hover:bg-white flex items-center justify-center transition-colors"
+                className="w-11 h-11 rounded-full hover:bg-white flex items-center justify-center transition-colors"
               >
                 <Star
                   className={`w-6 h-6 ${

@@ -137,3 +137,34 @@ test('poll voting moves vote cleanly and Q&A upvote toggles', () => {
   toggleQuestionUpvote(q, 'u1');
   assert.deepEqual(q.upvoterIds, ['u2']);
 });
+
+test('students cannot speak until host grants mic permission or allows open mic', () => {
+  const room = createInitialRoom('kls-perm-001');
+  assert.equal(room.settings.allowMicToggle, false);
+
+  const host = addOrUpdateParticipant(room, {
+    id: 'h1',
+    name: 'استاد',
+    role: 'host',
+    micOn: true,
+    camOn: false,
+  });
+  assert.equal(host.ok, true);
+  if (host.ok) {
+    assert.equal(host.participant.canSpeak, true);
+    assert.equal(host.participant.micOn, true);
+  }
+
+  const student = addOrUpdateParticipant(room, {
+    id: 's1',
+    name: 'دانشجو',
+    role: 'student',
+    micOn: true, // attempted unmute on join should be clamped to false
+    camOn: false,
+  });
+  assert.equal(student.ok, true);
+  if (student.ok) {
+    assert.equal(student.participant.canSpeak, false);
+    assert.equal(student.participant.micOn, false);
+  }
+});

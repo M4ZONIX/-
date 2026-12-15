@@ -9,6 +9,7 @@ function makeParticipants(count: number): Participant[] {
     name: idx === 0 ? 'استاد راهنما' : `دانشجو ${idx}`,
     role: idx === 0 ? 'host' : 'student',
     micOn: idx % 2 === 0,
+    canSpeak: idx === 0,
     camOn: true,
     handRaised: false,
     handRaisedAt: null,

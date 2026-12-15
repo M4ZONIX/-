@@ -1,24 +1,28 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Lock,
   Maximize2,
   Minimize2,
   PenSquare,
   Settings,
+  Sparkles,
 } from 'lucide-react';
 import type {
-  BackgroundEffect,
   FloatingReaction,
   LayoutMode,
   Participant,
   RoomSettings,
   RoomSnapshot,
   SidebarTab,
+  VisualEffectsConfig,
   WhiteboardStroke,
 } from '../shared/types.ts';
+import { canParticipantToggleMic } from '../shared/roomLogic.ts';
 import { buildPaginatedStage } from '../utils/meetLayout.ts';
 import { formatMeetClock, toPersianDigits } from '../utils/persianTime.ts';
 import { ParticipantTile } from './ParticipantTile.tsx';
@@ -50,7 +54,7 @@ interface MeetRoomProps {
   screenStream: MediaStream | null;
   remoteStreams: Record<string, MediaStream>;
   reactions: FloatingReaction[];
-  bgEffect: BackgroundEffect;
+  visualEffects: VisualEffectsConfig;
   toastMessage: string | null;
   onToggleMic: () => void;
   onToggleCam: () => void;
@@ -60,6 +64,8 @@ interface MeetRoomProps {
   onSendChat: (text: string) => void;
   onPinChat: (messageId: string | null) => void;
   onMuteAll: () => void;
+  onGrantMic: (targetId: string) => void;
+  onRevokeMic: (targetId: string) => void;
   onMuteParticipant: (targetId: string) => void;
   onLowerHand: (targetId: string) => void;
   onLowerAllHands: () => void;
@@ -74,6 +80,7 @@ interface MeetRoomProps {
   onToggleWhiteboard: (active: boolean) => void;
   onAddWhiteboardStroke: (stroke: WhiteboardStroke) => void;
   onClearWhiteboard: () => void;
+  onOpenEffects: () => void;
   onOpenSettings: () => void;
   onLeaveCall: () => void;
   onEndMeetingForAll: () => void;
@@ -88,7 +95,7 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
   screenStream,
   remoteStreams,
   reactions,
-  bgEffect,
+  visualEffects,
   toastMessage,
   onToggleMic,
   onToggleCam,
@@ -98,6 +105,8 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
   onSendChat,
   onPinChat,
   onMuteAll,
+  onGrantMic,
+  onRevokeMic,
   onMuteParticipant,
   onLowerHand,
   onLowerAllHands,
@@ -112,6 +121,7 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
   onToggleWhiteboard,
   onAddWhiteboardStroke,
   onClearWhiteboard,
+  onOpenEffects,
   onOpenSettings,
   onLeaveCall,
   onEndMeetingForAll,
@@ -150,6 +160,7 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
         name: 'شما',
         role: 'student',
         micOn: false,
+        canSpeak: false,
         camOn: false,
         handRaised: false,
         handRaisedAt: null,
@@ -256,7 +267,11 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
     [room.participants, localParticipantId, pinnedId, layoutMode, effectiveMaxTiles, page],
   );
 
-  const displayColumns = isMobile ? Math.min(stage.grid.columns, 2) : stage.grid.columns;
+  const displayColumns = isMobile
+    ? stage.visibleParticipants.length <= 2
+      ? 1
+      : 2
+    : stage.grid.columns;
   const displayRows = isMobile
     ? Math.max(1, Math.ceil(stage.visibleParticipants.length / Math.max(1, displayColumns)))
     : stage.grid.rows;
@@ -300,64 +315,112 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
   };
 
   const isHost = localParticipant.role === 'host';
+  const canToggleMic = canParticipantToggleMic(room, localParticipant);
 
   return (
     <div
       ref={containerRef}
       data-testid="meet-room"
-      className="h-screen w-screen bg-[#202124] text-white flex flex-col overflow-hidden select-none"
+      className="h-[100dvh] w-screen bg-[#16181a] text-white flex flex-col overflow-hidden select-none pb-[env(safe-area-inset-bottom)]"
     >
+      {/* Compact Top Bar for Mobile & Desktop Status */}
+      <header className="h-12 px-3 sm:px-5 border-b border-white/5 flex items-center justify-between gap-2 sm:gap-3 shrink-0 bg-[#16181a]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="text-sm font-medium text-[#e8eaed] truncate">{room.title}</span>
+          <span className="text-[#5f6368] hidden sm:inline">·</span>
+          <span dir="ltr" className="hidden sm:inline font-mono-code text-xs text-[#9aa0a6]">
+            {room.roomId}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {!isHost && (
+            <span
+              className={`text-[11px] sm:text-xs font-medium truncate max-w-[175px] sm:max-w-none ${
+                canToggleMic ? 'text-[#81c995]' : 'text-[#fdd663]'
+              }`}
+            >
+              {canToggleMic
+                ? localParticipant.micOn
+                  ? 'میکروفون باز است'
+                  : 'استاد اجازه صحبت داد — میکروفون را بزنید'
+                : localParticipant.handRaised
+                  ? 'در انتظار اجازه استاد...'
+                  : 'برای صحبت دست خود را بلند کنید'}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleCopyCode}
+            className="sm:hidden text-[11px] font-mono-code text-[#9aa0a6] hover:text-white px-2 py-1 rounded bg-white/5 shrink-0"
+            title="کپی کد کلاس"
+          >
+            {copiedCode ? 'کپی شد' : room.roomId}
+          </button>
+        </div>
+      </header>
+
       {/* Top Active Presentation / Toast Overlay */}
       <div className="relative z-30 shrink-0">
         {localParticipant.isPresenting && (
-          <div className="bg-[#1a73e8] text-white px-5 py-2 flex items-center justify-between text-sm">
-            <span className="font-medium">شما در حال اشتراک‌گذاری صفحه نمایش با کلاس هستید</span>
+          <div className="bg-[#1a73e8] text-white px-4 sm:px-5 py-2 flex items-center justify-between text-xs sm:text-sm">
+            <span className="font-medium truncate">در حال اشتراک‌گذاری صفحه با کلاس هستید</span>
             <button
               type="button"
               onClick={onToggleScreenShare}
-              className="px-3.5 py-1 rounded-md bg-white text-[#1a73e8] font-medium text-xs hover:bg-[#f1f3f4]"
+              className="px-3 py-1 rounded-md bg-white text-[#1a73e8] font-medium text-xs hover:bg-[#f1f3f4] shrink-0"
             >
               توقف ارائه
             </button>
           </div>
         )}
 
-        {toastMessage && (
-          <div className="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-[#323639] text-[#e8eaed] px-4 py-2.5 rounded-lg shadow-xl text-sm border border-white/10 whitespace-nowrap">
-            {toastMessage}
-          </div>
-        )}
+        <AnimatePresence>
+          {toastMessage && (
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.95 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+              className="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-[#2d2f34] text-[#e8eaed] px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm border border-white/10 w-max max-w-[92vw] text-center leading-5"
+            >
+              {toastMessage}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Main Stage + Optional Floating Right/Left Sidebar */}
-      <main className="flex-1 min-h-0 flex items-stretch gap-4 p-3 sm:p-4 overflow-hidden relative">
+      <main className="flex-1 min-h-0 flex items-stretch gap-3 sm:gap-4 p-2 sm:p-4 overflow-hidden relative">
         {/* Video / Whiteboard Canvas Area */}
         <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
           {room.whiteboardActive ? (
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3">
+            <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2.5 sm:gap-3">
               <div className="flex-1 min-h-0">
                 <WhiteboardStage
                   strokes={room.whiteboardStrokes}
                   localId={localParticipantId}
-                  canControl={isHost || room.settings.allowScreenShare}
+                  canControl={isHost}
                   onAddStroke={onAddWhiteboardStroke}
                   onClearBoard={onClearWhiteboard}
                   onCloseBoard={() => onToggleWhiteboard(false)}
                 />
               </div>
-              <div className="h-32 lg:h-auto lg:w-60 shrink-0 grid grid-cols-3 lg:grid-cols-1 gap-2.5 overflow-y-auto meet-scroll">
+              <div className="h-28 lg:h-auto lg:w-60 shrink-0 grid grid-cols-3 lg:grid-cols-1 gap-2 overflow-y-auto meet-scroll">
                 {room.participants.slice(0, 6).map((p) => (
-                  <div key={p.id} className="min-h-[100px] lg:h-36">
+                  <div key={p.id} className="min-h-[96px] lg:h-36">
                     <ParticipantTile
                       participant={p}
                       isLocal={p.id === localParticipantId}
                       isViewerHost={isHost}
                       isPinned={pinnedId === p.id}
                       stream={getStreamForParticipant(p)}
-                      bgEffect={bgEffect}
+                      visualEffects={visualEffects}
                       compact
                       onTogglePin={handleTogglePin}
                       onHostMute={onMuteParticipant}
+                      onHostGrantMic={onGrantMic}
+                      onHostRevokeMic={onRevokeMic}
                       onHostRemove={onRemoveParticipant}
                     />
                   </div>
@@ -366,7 +429,7 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
             </div>
           ) : stage.stageParticipant ? (
             /* Spotlight or Sidebar Mode */
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3">
+            <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2.5 sm:gap-3">
               <div className="flex-1 min-h-0">
                 <ParticipantTile
                   participant={stage.stageParticipant}
@@ -374,27 +437,31 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
                   isViewerHost={isHost}
                   isPinned={pinnedId === stage.stageParticipant.id}
                   stream={getStreamForParticipant(stage.stageParticipant)}
-                  bgEffect={bgEffect}
+                  visualEffects={visualEffects}
                   onTogglePin={handleTogglePin}
                   onHostMute={onMuteParticipant}
+                  onHostGrantMic={onGrantMic}
+                  onHostRevokeMic={onRevokeMic}
                   onHostRemove={onRemoveParticipant}
                 />
               </div>
 
               {stage.visibleParticipants.length > 0 && (
-                <div className="h-32 lg:h-auto lg:w-64 shrink-0 flex lg:flex-col gap-2.5 overflow-auto meet-scroll">
+                <div className="h-28 lg:h-auto lg:w-64 shrink-0 flex lg:flex-col gap-2 overflow-auto meet-scroll">
                   {stage.visibleParticipants.map((p) => (
-                    <div key={p.id} className="w-44 lg:w-full h-full lg:h-36 shrink-0">
+                    <div key={p.id} className="w-40 lg:w-full h-full lg:h-36 shrink-0">
                       <ParticipantTile
                         participant={p}
                         isLocal={p.id === localParticipantId}
                         isViewerHost={isHost}
                         isPinned={pinnedId === p.id}
                         stream={getStreamForParticipant(p)}
-                        bgEffect={bgEffect}
+                        visualEffects={visualEffects}
                         compact
                         onTogglePin={handleTogglePin}
                         onHostMute={onMuteParticipant}
+                        onHostGrantMic={onGrantMic}
+                        onHostRevokeMic={onRevokeMic}
                         onHostRemove={onRemoveParticipant}
                       />
                     </div>
@@ -403,7 +470,7 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
                     <button
                       type="button"
                       onClick={() => setPage((p) => (p + 1) % stage.totalPages)}
-                      className="w-36 lg:w-full h-full lg:h-20 shrink-0 rounded-xl bg-[#3c4043] hover:bg-[#4a4e52] text-sm font-medium text-[#e8eaed] flex items-center justify-center transition-colors"
+                      className="w-36 lg:w-full h-full lg:h-20 shrink-0 rounded-2xl bg-[#2c2e33] hover:bg-[#3c4043] text-sm font-medium text-[#e8eaed] flex items-center justify-center transition-colors"
                     >
                       +{toPersianDigits(stage.overflowCount)} نفر دیگر
                     </button>
@@ -421,21 +488,25 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
                 gridTemplateRows: `repeat(${displayRows}, minmax(0, 1fr))`,
               }}
             >
-              {stage.visibleParticipants.map((p) => (
-                <ParticipantTile
-                  key={p.id}
-                  participant={p}
-                  isLocal={p.id === localParticipantId}
-                  isViewerHost={isHost}
-                  isPinned={pinnedId === p.id}
-                  stream={getStreamForParticipant(p)}
-                  bgEffect={bgEffect}
-                  compact={stage.visibleParticipants.length > 9}
-                  onTogglePin={handleTogglePin}
-                  onHostMute={onMuteParticipant}
-                  onHostRemove={onRemoveParticipant}
-                />
-              ))}
+              <AnimatePresence mode="popLayout">
+                {stage.visibleParticipants.map((p) => (
+                  <ParticipantTile
+                    key={p.id}
+                    participant={p}
+                    isLocal={p.id === localParticipantId}
+                    isViewerHost={isHost}
+                    isPinned={pinnedId === p.id}
+                    stream={getStreamForParticipant(p)}
+                    visualEffects={visualEffects}
+                    compact={stage.visibleParticipants.length > 9 || isMobile}
+                    onTogglePin={handleTogglePin}
+                    onHostMute={onMuteParticipant}
+                    onHostGrantMic={onGrantMic}
+                    onHostRevokeMic={onRevokeMic}
+                    onHostRemove={onRemoveParticipant}
+                  />
+                ))}
+              </AnimatePresence>
             </div>
           )}
 
@@ -501,6 +572,8 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
           onSendChat={onSendChat}
           onPinChat={onPinChat}
           onMuteAll={onMuteAll}
+          onGrantMic={onGrantMic}
+          onRevokeMic={onRevokeMic}
           onMuteParticipant={onMuteParticipant}
           onLowerHand={onLowerHand}
           onLowerAllHands={onLowerAllHands}
@@ -517,15 +590,15 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
       </main>
 
       {/* Bottom Google Meet Control Dock */}
-      <footer className="h-20 px-2.5 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 relative z-30">
+      <footer className="h-[74px] sm:h-20 px-2 sm:px-6 flex items-center justify-center sm:justify-between gap-2 shrink-0 relative z-30 bg-[#16181a]">
         {/* Start Zone: Clock & Meeting Code */}
         <div className="hidden md:flex items-center gap-3 min-w-0 text-sm text-[#e8eaed]">
           <span className="tabular-nums font-medium">{clock}</span>
-          <span className="text-[#5f6368]">|</span>
+          <span className="text-[#5f6368]">·</span>
           <button
             type="button"
             onClick={handleCopyCode}
-            className="inline-flex items-center gap-1.5 hover:bg-[#3c4043] px-2.5 py-1.5 rounded-lg transition-colors"
+            className="inline-flex items-center gap-1.5 hover:bg-[#2c2e33] px-2.5 py-1.5 rounded-lg transition-colors"
             title="کپی کد کلاس"
           >
             <span dir="ltr" className="font-mono-code text-sm">
@@ -539,41 +612,72 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
           </button>
         </div>
 
-        {/* Center Zone: Exact Google Meet Control Cluster */}
-        <div className="flex items-center justify-center gap-1.5 sm:gap-3 relative">
+        {/* Center Zone: Ergonomic Meet Control Dock */}
+        <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 relative px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-full bg-[#222428] border border-white/10 shadow-xl">
           {/* Reaction Picker Popover */}
-          {reactionBarOpen && (
-            <div className="absolute -top-16 left-1/2 -translate-x-1/2 bg-[#2d2e30] border border-white/10 rounded-full px-3 py-1.5 shadow-2xl flex items-center gap-1.5 z-40">
-              {REACTION_EMOJIS.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  aria-label={`ارسال واکنش ${emoji}`}
-                  onClick={() => onSendReaction(emoji)}
-                  className="w-9 h-9 rounded-full hover:bg-white/15 text-xl flex items-center justify-center transition-transform hover:scale-125"
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          )}
+          <AnimatePresence>
+            {reactionBarOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: 10, scale: 0.92 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.92 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                className="absolute -top-16 left-1/2 -translate-x-1/2 bg-[#2d2e30] border border-white/10 rounded-full px-2.5 py-1.5 shadow-2xl flex items-center gap-1 z-40 max-w-[92vw] overflow-x-auto"
+              >
+                {REACTION_EMOJIS.map((emoji) => (
+                  <motion.button
+                    key={emoji}
+                    type="button"
+                    whileHover={{ scale: 1.25 }}
+                    whileTap={{ scale: 0.9 }}
+                    aria-label={`ارسال واکنش ${emoji}`}
+                    onClick={() => onSendReaction(emoji)}
+                    className="w-9 h-9 rounded-full hover:bg-white/15 text-xl flex items-center justify-center shrink-0"
+                  >
+                    {emoji}
+                  </motion.button>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          {/* 1. Microphone */}
+          {/* 1. Microphone (Enforces Raise-Hand Permission for Students) */}
           <button
             type="button"
             onClick={onToggleMic}
-            aria-label={localParticipant.micOn ? 'خاموش کردن میکروفون' : 'روشن کردن میکروفون'}
-            title={localParticipant.micOn ? 'بستن میکروفون (Ctrl+D)' : 'باز کردن میکروفون (Ctrl+D)'}
-            className={`w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center transition-all ${
-              localParticipant.micOn
-                ? 'rounded-full bg-[#3c4043] hover:bg-[#4a4e52] text-white'
-                : 'rounded-2xl bg-[#ea4335] hover:bg-[#d93025] text-white'
+            aria-label={
+              !canToggleMic
+                ? 'میکروفون قفل است — ابتدا دست خود را بلند کنید'
+                : localParticipant.micOn
+                  ? 'خاموش کردن میکروفون'
+                  : 'روشن کردن میکروفون'
+            }
+            title={
+              !canToggleMic
+                ? 'برای صحبت ابتدا دست خود را بلند کنید تا استاد اجازه بدهد'
+                : localParticipant.micOn
+                  ? 'بستن میکروفون (Ctrl+D)'
+                  : 'باز کردن میکروفون (Ctrl+D)'
+            }
+            className={`relative min-w-[44px] min-h-[44px] w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center transition-all ${
+              !canToggleMic
+                ? 'rounded-2xl bg-[#32343a] text-[#9aa0a6] border border-white/10'
+                : localParticipant.micOn
+                  ? 'rounded-full bg-[#3c4043] hover:bg-[#4a4e52] text-white'
+                  : localParticipant.role === 'student' && localParticipant.canSpeak
+                    ? 'rounded-full bg-[#1e8e3e] hover:bg-[#188038] text-white ring-2 ring-[#81c995]'
+                    : 'rounded-2xl bg-[#ea4335] hover:bg-[#d93025] text-white'
             }`}
           >
             {localParticipant.micOn ? (
               <MicIcon className="w-5 h-5" />
             ) : (
               <MicOffIcon className="w-5 h-5" />
+            )}
+            {!canToggleMic && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#202124] border border-white/20 flex items-center justify-center">
+                <Lock className="w-2.5 h-2.5 text-[#fdd663]" />
+              </span>
             )}
           </button>
 
@@ -583,7 +687,7 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
             onClick={onToggleCam}
             aria-label={localParticipant.camOn ? 'خاموش کردن دوربین' : 'روشن کردن دوربین'}
             title={localParticipant.camOn ? 'بستن دوربین (Ctrl+E)' : 'باز کردن دوربین (Ctrl+E)'}
-            className={`w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center transition-all ${
+            className={`min-w-[44px] min-h-[44px] w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center transition-all ${
               localParticipant.camOn
                 ? 'rounded-full bg-[#3c4043] hover:bg-[#4a4e52] text-white'
                 : 'rounded-2xl bg-[#ea4335] hover:bg-[#d93025] text-white'
@@ -596,7 +700,7 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
             )}
           </button>
 
-          {/* 3. Captions */}
+          {/* 3. Captions (Desktop) */}
           <button
             type="button"
             onClick={() => setCaptionsOn((prev) => !prev)}
@@ -619,7 +723,7 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
             aria-label="ارسال واکنش"
             aria-expanded={reactionBarOpen}
             title="ارسال واکنش"
-            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-colors ${
+            className={`hidden sm:flex w-11 h-11 rounded-full items-center justify-center transition-colors ${
               reactionBarOpen
                 ? 'bg-[#8ab4f8] text-[#202124]'
                 : 'bg-[#3c4043] hover:bg-[#4a4e52] text-white'
@@ -650,13 +754,30 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
             aria-label={localParticipant.handRaised ? 'پایین آوردن دست' : 'بلند کردن دست'}
             aria-pressed={localParticipant.handRaised}
             title={localParticipant.handRaised ? 'پایین آوردن دست' : 'بلند کردن دست'}
-            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-colors ${
+            className={`min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
               localParticipant.handRaised
-                ? 'bg-[#a8c7fa] text-[#041e49]'
+                ? 'bg-[#fdd663] text-[#202124] shadow-md'
                 : 'bg-[#3c4043] hover:bg-[#4a4e52] text-white'
             }`}
           >
             <RaiseHandIcon className="w-5 h-5" />
+          </button>
+
+          {/* Mobile Quick People Button inside Dock */}
+          <button
+            type="button"
+            onClick={() => toggleTab('people')}
+            aria-label={`نمایش همه افراد (${room.participants.length})`}
+            className={`sm:hidden relative min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
+              sidebarTab === 'people'
+                ? 'bg-[#8ab4f8] text-[#202124]'
+                : 'bg-[#3c4043] hover:bg-[#4a4e52] text-white'
+            }`}
+          >
+            <PeopleIcon className="w-5 h-5" />
+            <span className="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#1a73e8] text-white text-[10px] font-medium flex items-center justify-center tabular-nums">
+              {toPersianDigits(room.participants.length)}
+            </span>
           </button>
 
           {/* 7. More Options */}
@@ -667,88 +788,133 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
               aria-label="گزینه‌های بیشتر"
               aria-expanded={moreMenuOpen}
               title="گزینه‌های بیشتر"
-              className="w-10 h-10 sm:w-10 sm:h-11 rounded-full bg-[#3c4043] hover:bg-[#4a4e52] text-white flex items-center justify-center transition-colors"
+              className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[#3c4043] hover:bg-[#4a4e52] text-white flex items-center justify-center transition-colors"
             >
               <MoreVertIcon className="w-5 h-5" />
             </button>
 
-            {moreMenuOpen && (
-              <div
-                role="menu"
-                className="absolute bottom-14 left-1/2 -translate-x-1/2 w-56 bg-[#2d2e30] border border-white/10 rounded-xl shadow-2xl py-2 z-40"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    toggleTab('activities');
-                  }}
-                  className="sm:hidden w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
+            <AnimatePresence>
+              {moreMenuOpen && (
+                <motion.div
+                  role="menu"
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                  className="absolute bottom-14 left-1/2 -translate-x-1/2 w-60 bg-[#2d2e30] border border-white/10 rounded-2xl shadow-2xl py-2 z-40"
                 >
-                  <ActivitiesIcon className="w-4 h-4 text-[#8ab4f8]" />
-                  <span>فعالیت‌ها (نظرسنجی و پرسش)</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    onToggleWhiteboard(!room.whiteboardActive);
-                  }}
-                  className="w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
-                >
-                  <PenSquare className="w-4 h-4 text-[#8ab4f8]" />
-                  <span>{room.whiteboardActive ? 'بستن تخته سفید' : 'تخته سفید مشترک'}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setLayoutModalOpen(true);
-                  }}
-                  className="w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
-                >
-                  <LayoutGridIcon className="w-4 h-4 text-[#9aa0a6]" />
-                  <span>تغییر چیدمان ({toPersianDigits(maxTiles)} کاشی)</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    toggleFullscreen();
-                  }}
-                  className="w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
-                >
-                  {isFullscreen ? (
-                    <Minimize2 className="w-4 h-4 text-[#9aa0a6]" />
-                  ) : (
-                    <Maximize2 className="w-4 h-4 text-[#9aa0a6]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      toggleTab('chat');
+                    }}
+                    className="sm:hidden w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
+                  >
+                    <ChatBubbleIcon className="w-4 h-4 text-[#8ab4f8]" />
+                    <span>پیام‌های کلاس ({toPersianDigits(room.chatMessages.length)})</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setReactionBarOpen(true);
+                    }}
+                    className="sm:hidden w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
+                  >
+                    <MoodReactionIcon className="w-4 h-4 text-[#fdd663]" />
+                    <span>ارسال واکنش</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      toggleTab('activities');
+                    }}
+                    className="sm:hidden w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
+                  >
+                    <ActivitiesIcon className="w-4 h-4 text-[#8ab4f8]" />
+                    <span>نظرسنجی و پرسش و پاسخ</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onOpenEffects();
+                    }}
+                    className="w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
+                  >
+                    <Sparkles className="w-4 h-4 text-[#fdd663]" />
+                    <span>جلوه‌های بصری و انیمیشن‌ها</span>
+                  </button>
+                  {isHost && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onToggleWhiteboard(!room.whiteboardActive);
+                      }}
+                      className="w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
+                    >
+                      <PenSquare className="w-4 h-4 text-[#8ab4f8]" />
+                      <span>{room.whiteboardActive ? 'بستن تخته سفید استاد' : 'تخته سفید استاد'}</span>
+                    </button>
                   )}
-                  <span>{isFullscreen ? 'خروج از تمام صفحه' : 'تمام صفحه'}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    onOpenSettings();
-                  }}
-                  className="w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
-                >
-                  <Settings className="w-4 h-4 text-[#9aa0a6]" />
-                  <span>تنظیمات و افکت‌های صوتی</span>
-                </button>
-              </div>
-            )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setLayoutModalOpen(true);
+                    }}
+                    className="w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
+                  >
+                    <LayoutGridIcon className="w-4 h-4 text-[#9aa0a6]" />
+                    <span>تغییر چیدمان ({toPersianDigits(maxTiles)} کاشی)</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      toggleFullscreen();
+                    }}
+                    className="w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
+                  >
+                    {isFullscreen ? (
+                      <Minimize2 className="w-4 h-4 text-[#9aa0a6]" />
+                    ) : (
+                      <Maximize2 className="w-4 h-4 text-[#9aa0a6]" />
+                    )}
+                    <span>{isFullscreen ? 'خروج از تمام صفحه' : 'تمام صفحه'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onOpenSettings();
+                    }}
+                    className="w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10 flex items-center gap-3"
+                  >
+                    <Settings className="w-4 h-4 text-[#9aa0a6]" />
+                    <span>تنظیمات و افکت‌های صوتی</span>
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* 8. Leave Call (Exact Meet Red Pill) */}
           <div className="relative">
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.94 }}
               onClick={() => {
                 if (isHost && room.participants.length > 1) {
                   setLeaveMenuOpen((prev) => !prev);
@@ -758,40 +924,48 @@ export const MeetRoom: React.FC<MeetRoomProps> = ({
               }}
               aria-label="خروج از تماس"
               title="ترک کلاس"
-              className="w-14 sm:w-16 h-11 rounded-full bg-[#ea4335] hover:bg-[#d93025] text-white flex items-center justify-center shadow-md transition-colors"
+              className="min-w-[52px] min-h-[44px] w-14 sm:w-16 h-11 rounded-full bg-[#ea4335] hover:bg-[#d93025] text-white flex items-center justify-center shadow-md transition-colors"
             >
               <CallEndIcon className="w-6 h-6" />
-            </button>
+            </motion.button>
 
-            {leaveMenuOpen && (
-              <div className="absolute bottom-14 left-0 w-52 bg-[#2d2e30] border border-white/10 rounded-xl shadow-2xl py-2 z-40">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLeaveMenuOpen(false);
-                    onLeaveCall();
-                  }}
-                  className="w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10"
+            <AnimatePresence>
+              {leaveMenuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                  className="absolute bottom-14 left-0 w-52 bg-[#2d2e30] border border-white/10 rounded-xl shadow-2xl py-2 z-40"
                 >
-                  فقط خروج من از کلاس
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLeaveMenuOpen(false);
-                    onEndMeetingForAll();
-                  }}
-                  className="w-full px-4 py-2.5 text-right text-sm text-[#f28b82] hover:bg-[#ea4335]/20 font-medium"
-                >
-                  پایان کلاس برای همه
-                </button>
-              </div>
-            )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLeaveMenuOpen(false);
+                      onLeaveCall();
+                    }}
+                    className="w-full px-4 py-2.5 text-right text-sm text-[#e8eaed] hover:bg-white/10"
+                  >
+                    فقط خروج من از کلاس
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLeaveMenuOpen(false);
+                      onEndMeetingForAll();
+                    }}
+                    className="w-full px-4 py-2.5 text-right text-sm text-[#f28b82] hover:bg-[#ea4335]/20 font-medium"
+                  >
+                    پایان کلاس برای همه
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
 
-        {/* End Zone: Meet 4 Utility Icons (Details, People, Chat, Activities) */}
-        <div className="flex items-center gap-1 sm:gap-1.5">
+        {/* End Zone: Desktop Meet Utility Icons (Hidden on Mobile where Dock/More handles them) */}
+        <div className="hidden sm:flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => toggleTab('details')}

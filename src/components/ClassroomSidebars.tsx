@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
   Check,
@@ -38,6 +39,8 @@ interface ClassroomSidebarsProps {
   onSendChat: (text: string) => void;
   onPinChat: (messageId: string | null) => void;
   onMuteAll: () => void;
+  onGrantMic: (targetId: string) => void;
+  onRevokeMic: (targetId: string) => void;
   onMuteParticipant: (targetId: string) => void;
   onLowerHand: (targetId: string) => void;
   onLowerAllHands: () => void;
@@ -60,6 +63,8 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
   onSendChat,
   onPinChat,
   onMuteAll,
+  onGrantMic,
+  onRevokeMic,
   onMuteParticipant,
   onLowerHand,
   onLowerAllHands,
@@ -113,8 +118,6 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
     [room.chatMessages],
   );
 
-  if (activeTab === 'none') return null;
-
   const inviteUrl = `${window.location.origin}/?room=${room.roomId}`;
 
   const copyInvite = () => {
@@ -155,10 +158,17 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
   };
 
   return (
-    <aside
-      aria-label={titleByTab[activeTab]}
-      className="fixed inset-3 bottom-24 z-40 sm:static sm:inset-auto sm:w-[360px] sm:h-full bg-white text-[#202124] rounded-2xl shadow-2xl flex flex-col overflow-hidden shrink-0"
-    >
+    <AnimatePresence>
+      {activeTab !== 'none' && (
+        <motion.aside
+          key="classroom-sidebar"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 20 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+          aria-label={titleByTab[activeTab]}
+          className="fixed inset-x-0 bottom-0 top-14 z-40 rounded-t-3xl sm:static sm:inset-auto sm:w-[360px] sm:h-full bg-white text-[#202124] sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden shrink-0"
+        >
       {/* Sidebar Header */}
       <div className="px-5 py-4 flex items-center justify-between border-b border-[#e8eaed] shrink-0">
         <h2 className="text-lg font-medium text-[#202124]">{titleByTab[activeTab]}</h2>
@@ -272,18 +282,27 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
                     </button>
                   )}
                 </div>
-                <div className="space-y-1.5 bg-[#fef7e0] rounded-xl p-2.5">
+                <div className="space-y-2 bg-[#fef7e0] rounded-xl p-2.5">
                   {raisedHands.map((p) => (
                     <div key={p.id} className="flex items-center justify-between gap-2 text-sm">
                       <span className="font-medium text-[#202124] truncate">{p.name}</span>
                       {isHost && (
-                        <button
-                          type="button"
-                          onClick={() => onLowerHand(p.id)}
-                          className="text-xs text-[#b06000] hover:underline shrink-0"
-                        >
-                          پایین آوردن
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onGrantMic(p.id)}
+                            className="px-2.5 py-1 rounded-lg bg-[#1a73e8] hover:bg-[#1557b0] text-white text-xs font-medium transition-colors"
+                          >
+                            اجازه صحبت
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onLowerHand(p.id)}
+                            className="px-2 py-1 rounded-lg text-xs text-[#b06000] hover:bg-black/5"
+                          >
+                            رد
+                          </button>
+                        </div>
                       )}
                     </div>
                   ))}
@@ -296,10 +315,10 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
               <section aria-label="کنترل‌های میزبان" className="bg-[#f8f9fa] rounded-xl p-3.5 space-y-3 border border-[#e8eaed]">
                 <div className="flex items-center gap-2 text-xs font-medium text-[#1a73e8]">
                   <Shield className="w-4 h-4" />
-                  <span>مدیریت دسترسی دانشجویان (میزبان)</span>
+                  <span>مدیریت دسترسی دانشجویان (استاد)</span>
                 </div>
                 <label className="flex items-center justify-between gap-2 text-xs text-[#3c4043] cursor-pointer">
-                  <span>اجازه باز کردن میکروفون</span>
+                  <span>صحبت آزاد همه (بدون نیاز به اجازه دست)</span>
                   <input
                     type="checkbox"
                     checked={room.settings.allowMicToggle}
@@ -363,9 +382,11 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
                           {p.name}
                           {p.id === localParticipant.id ? ' (شما)' : ''}
                         </p>
-                        {p.role === 'host' && (
-                          <p className="text-[11px] text-[#5f6368]">میزبان کلاس</p>
-                        )}
+                        {p.role === 'host' ? (
+                          <p className="text-[11px] text-[#1a73e8]">استاد / میزبان</p>
+                        ) : p.canSpeak ? (
+                          <p className="text-[11px] text-[#137333]">دارای اجازه صحبت</p>
+                        ) : null}
                       </div>
                     </div>
 
@@ -386,12 +407,25 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
                       )}
                       {isHost && p.id !== localParticipant.id && (
                         <>
+                          {p.role === 'student' && (
+                            <button
+                              type="button"
+                              onClick={() => (p.canSpeak ? onRevokeMic(p.id) : onGrantMic(p.id))}
+                              className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                                p.canSpeak
+                                  ? 'bg-[#fce8e6] text-[#c5221f] hover:bg-[#fad2cf]'
+                                  : 'bg-[#e8f0fe] text-[#1967d2] hover:bg-[#d2e3fc]'
+                              }`}
+                            >
+                              {p.canSpeak ? 'لغو صدا' : 'اجازه صحبت'}
+                            </button>
+                          )}
                           {p.micOn && (
                             <button
                               type="button"
                               onClick={() => onMuteParticipant(p.id)}
                               aria-label={`بستن صدای ${p.name}`}
-                              className="w-7 h-7 rounded-full hover:bg-white text-[#5f6368] flex items-center justify-center"
+                              className="w-8 h-8 rounded-full hover:bg-white text-[#5f6368] flex items-center justify-center"
                             >
                               <MicOff className="w-3.5 h-3.5" />
                             </button>
@@ -400,7 +434,7 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
                             type="button"
                             onClick={() => onRemoveParticipant(p.id)}
                             aria-label={`اخراج ${p.name}`}
-                            className="w-7 h-7 rounded-full hover:bg-[#fce8e6] text-[#d93025] flex items-center justify-center"
+                            className="w-8 h-8 rounded-full hover:bg-[#fce8e6] text-[#d93025] flex items-center justify-center"
                           >
                             <UserX className="w-3.5 h-3.5" />
                           </button>
@@ -463,7 +497,13 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
               </div>
             ) : (
               room.chatMessages.map((msg: ChatMessage) => (
-                <div key={msg.id} className="group space-y-1">
+                <motion.div
+                  key={msg.id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="group space-y-1"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="text-xs font-medium text-[#202124] truncate">
@@ -490,7 +530,7 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
                   <p className="text-sm text-[#3c4043] leading-6 bg-[#f1f3f4] rounded-xl px-3.5 py-2 break-words">
                     {msg.text}
                   </p>
-                </div>
+                </motion.div>
               ))
             )}
           </div>
@@ -552,23 +592,25 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
           <div className="flex-1 overflow-y-auto meet-scroll p-4 space-y-3">
             {activitySubTab === 'menu' && (
               <>
-                <button
-                  type="button"
-                  onClick={() => onToggleWhiteboard(!room.whiteboardActive)}
-                  className="w-full p-4 rounded-xl border border-[#dadce0] hover:bg-[#f8f9fa] text-right flex items-center gap-3.5 transition-colors"
-                >
-                  <div className="w-11 h-11 rounded-full bg-[#e8f0fe] text-[#1a73e8] flex items-center justify-center shrink-0">
-                    <PenSquare className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-[#202124]">
-                      {room.whiteboardActive ? 'بستن تخته سفید مشترک' : 'تخته سفید مشترک'}
-                    </p>
-                    <p className="text-xs text-[#5f6368] mt-0.5">
-                      همکاری همزمان استاد و دانشجویان روی بوم نقاشی و فرمول‌نویسی
-                    </p>
-                  </div>
-                </button>
+                {isHost && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleWhiteboard(!room.whiteboardActive)}
+                    className="w-full p-4 rounded-xl border border-[#dadce0] hover:bg-[#f8f9fa] text-right flex items-center gap-3.5 transition-colors"
+                  >
+                    <div className="w-11 h-11 rounded-full bg-[#e8f0fe] text-[#1a73e8] flex items-center justify-center shrink-0">
+                      <PenSquare className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-[#202124]">
+                        {room.whiteboardActive ? 'بستن تخته سفید استاد' : 'تخته سفید استاد'}
+                      </p>
+                      <p className="text-xs text-[#5f6368] mt-0.5">
+                        تدریس و رسم زنده توسط استاد روی تخته (نمایش زنده برای دانشجویان)
+                      </p>
+                    </div>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -715,9 +757,11 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
                                     : 'border-[#dadce0] hover:bg-[#f8f9fa]'
                                 }`}
                               >
-                                <div
-                                  className="absolute inset-y-0 right-0 bg-[#1a73e8]/10 pointer-events-none"
-                                  style={{ width: `${pct}%` }}
+                                <motion.div
+                                  className="absolute inset-y-0 right-0 bg-[#1a73e8]/15 pointer-events-none"
+                                  initial={{ width: 0 }}
+                                  animate={{ width: `${pct}%` }}
+                                  transition={{ type: 'spring', stiffness: 260, damping: 28 }}
                                 />
                                 <div className="relative flex items-center justify-between gap-2">
                                   <span className="font-medium text-[#202124]">{opt.text}</span>
@@ -820,6 +864,8 @@ export const ClassroomSidebars: React.FC<ClassroomSidebarsProps> = ({
           </div>
         </div>
       )}
-    </aside>
+        </motion.aside>
+      )}
+    </AnimatePresence>
   );
 };

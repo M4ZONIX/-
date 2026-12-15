@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BackgroundEffect, ParticipantRole } from './shared/types.ts';
-import { generateMeetCode, sanitizeRoomCode } from './shared/roomLogic.ts';
+import { MotionConfig } from 'motion/react';
+import type { ParticipantRole, VisualEffectsConfig } from './shared/types.ts';
+import {
+  canParticipantToggleMic,
+  generateMeetCode,
+  sanitizeRoomCode,
+} from './shared/roomLogic.ts';
 import { meetSounds } from './utils/meetSounds.ts';
 import { useClassroomSocket } from './hooks/useClassroomSocket.ts';
 import { MeetLanding } from './components/MeetLanding.tsx';
@@ -8,6 +13,7 @@ import { PreJoinLobby } from './components/PreJoinLobby.tsx';
 import { MeetRoom } from './components/MeetRoom.tsx';
 import { PostCallScreen } from './components/PostCallScreen.tsx';
 import { SettingsModal } from './components/MeetModals.tsx';
+import { VisualEffectsModal } from './components/VisualEffectsModal.tsx';
 
 type AppScreen = 'landing' | 'lobby' | 'room' | 'postcall';
 
@@ -40,7 +46,13 @@ export default function App() {
 
   const [micOn, setMicOn] = useState(false);
   const [camOn, setCamOn] = useState(false);
-  const [bgEffect, setBgEffect] = useState<BackgroundEffect>('none');
+  const [visualEffects, setVisualEffects] = useState<VisualEffectsConfig>({
+    background: 'none',
+    filter: 'normal',
+    overlay: 'none',
+    studioLight: false,
+  });
+  const [effectsOpen, setEffectsOpen] = useState(false);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
@@ -104,7 +116,7 @@ export default function App() {
           video: wantCam
             ? selectedVideoInput
               ? { deviceId: { exact: selectedVideoInput }, width: { ideal: 1280 }, height: { ideal: 720 } }
-              : { width: { ideal: 1280 }, height: { ideal: 720 } }
+              : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }
             : false,
         });
         localStreamRef.current = stream;
@@ -189,6 +201,9 @@ export default function App() {
       });
       showToast(`میکروفون شما توسط ${byHostName} بسته شد`);
     },
+    onMicGranted: (byHostName) => {
+      showToast(`${byHostName} به شما اجازه صحبت داد — اکنون می‌توانید میکروفون را باز کنید`);
+    },
     onRemovedFromRoom: (reason, byName) => {
       stopMediaStream(localStreamRef.current);
       stopMediaStream(screenStreamRef.current);
@@ -267,11 +282,26 @@ export default function App() {
     setScreen('lobby');
   };
 
+  useEffect(() => {
+    if (screen !== 'room' || !socket.room) return;
+    const me = socket.room.participants.find((p) => p.id === participantId);
+    if (me && !me.micOn && micOnRef.current) {
+      setMicOn(false);
+      localStreamRef.current?.getAudioTracks().forEach((t) => {
+        t.enabled = false;
+      });
+    }
+  }, [screen, socket.room, participantId]);
+
   const handleToggleMic = async () => {
     const next = !micOnRef.current;
-    if (next && screen === 'room' && socket.room && !socket.room.settings.allowMicToggle && userRole !== 'host') {
-      showToast('باز کردن میکروفون توسط میزبان محدود شده است.');
-      return;
+    if (next && screen === 'room' && socket.room) {
+      const me = socket.room.participants.find((p) => p.id === participantId);
+      if (me && !canParticipantToggleMic(socket.room, me)) {
+        meetSounds.play('micOff');
+        showToast('ابتدا دست خود را بلند کنید تا استاد اجازه صحبت بدهد.');
+        return;
+      }
     }
     meetSounds.play(next ? 'micOn' : 'micOff');
     setMicOn(next);
@@ -364,6 +394,13 @@ export default function App() {
     } catch {
       // ignore
     }
+    const joinMicOn = role === 'host' ? micOn : false;
+    if (role === 'student' && micOn) {
+      setMicOn(false);
+      localStreamRef.current?.getAudioTracks().forEach((t) => {
+        t.enabled = false;
+      });
+    }
     meetSounds.play('join');
     setScreen('room');
     socket.connectAndJoin({
@@ -371,7 +408,7 @@ export default function App() {
       participantId,
       name,
       role,
-      micOn,
+      micOn: joinMicOn,
       camOn,
       title: roomTitle,
     });
@@ -411,14 +448,8 @@ export default function App() {
     setScreen('postcall');
   };
 
-  const handleCycleBgEffect = () => {
-    setBgEffect((prev) =>
-      prev === 'none' ? 'blur-light' : prev === 'blur-light' ? 'blur-strong' : 'none',
-    );
-  };
-
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       {screen === 'landing' && (
         <MeetLanding
           initialRoomCode={roomId}
@@ -435,13 +466,13 @@ export default function App() {
           defaultName={userName}
           micOn={micOn}
           camOn={camOn}
-          bgEffect={bgEffect}
+          visualEffects={visualEffects}
           localStream={localStream}
           mediaError={mediaError}
           audioLevel={audioLevel}
           onToggleMic={() => void handleToggleMic()}
           onToggleCam={() => void handleToggleCam()}
-          onCycleBgEffect={handleCycleBgEffect}
+          onOpenEffects={() => setEffectsOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
           onBackHome={() => {
             stopMediaStream(localStreamRef.current);
@@ -464,7 +495,8 @@ export default function App() {
                   id: participantId,
                   name: userName || 'شما',
                   role: userRole,
-                  micOn,
+                  micOn: userRole === 'host' ? micOn : false,
+                  canSpeak: userRole === 'host',
                   camOn,
                   handRaised: false,
                   handRaisedAt: null,
@@ -482,7 +514,7 @@ export default function App() {
               settings: {
                 allowChat: true,
                 allowScreenShare: true,
-                allowMicToggle: true,
+                allowMicToggle: false,
                 isLocked: false,
                 hostName: userRole === 'host' ? userName : '',
               },
@@ -494,7 +526,7 @@ export default function App() {
           screenStream={screenStream}
           remoteStreams={socket.remoteStreams}
           reactions={socket.reactions}
-          bgEffect={bgEffect}
+          visualEffects={visualEffects}
           toastMessage={toastMessage ?? socket.errorMessage}
           onToggleMic={() => void handleToggleMic()}
           onToggleCam={() => void handleToggleCam()}
@@ -504,6 +536,8 @@ export default function App() {
           onSendChat={socket.sendChat}
           onPinChat={socket.pinChat}
           onMuteAll={socket.muteAll}
+          onGrantMic={socket.grantMic}
+          onRevokeMic={socket.revokeMic}
           onMuteParticipant={socket.muteParticipant}
           onLowerHand={socket.lowerHand}
           onLowerAllHands={socket.lowerAllHands}
@@ -518,6 +552,7 @@ export default function App() {
           onToggleWhiteboard={socket.toggleWhiteboard}
           onAddWhiteboardStroke={socket.sendWhiteboardStroke}
           onClearWhiteboard={socket.clearWhiteboard}
+          onOpenEffects={() => setEffectsOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
           onLeaveCall={handleLeaveCall}
           onEndMeetingForAll={handleEndMeetingForAll}
@@ -545,7 +580,7 @@ export default function App() {
         devices={devices}
         selectedAudioInput={selectedAudioInput}
         selectedVideoInput={selectedVideoInput}
-        bgEffect={bgEffect}
+        bgEffect={visualEffects.background}
         onSelectAudioInput={(id) => {
           setSelectedAudioInput(id);
           if (micOn) void acquireUserMedia(true, camOn);
@@ -554,9 +589,19 @@ export default function App() {
           setSelectedVideoInput(id);
           if (camOn) void acquireUserMedia(micOn, true);
         }}
-        onChangeBgEffect={setBgEffect}
+        onChangeBgEffect={(background) =>
+          setVisualEffects((prev) => ({ ...prev, background }))
+        }
         onClose={() => setSettingsOpen(false)}
       />
-    </>
+
+      <VisualEffectsModal
+        open={effectsOpen}
+        effects={visualEffects}
+        userName={userName || 'شما'}
+        onChangeEffects={setVisualEffects}
+        onClose={() => setEffectsOpen(false)}
+      />
+    </MotionConfig>
   );
 }

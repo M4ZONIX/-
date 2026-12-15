@@ -7,6 +7,7 @@ import {
   addOrUpdateParticipant,
   addWhiteboardStroke,
   appendChatMessage,
+  canParticipantToggleMic,
   createInitialRoom,
   generateMeetCode,
   removeParticipantById,
@@ -249,10 +250,11 @@ async function startServer(): Promise<void> {
 
       if (type === 'participant:update') {
         if (typeof msg.micOn === 'boolean') {
-          if (msg.micOn && !room.settings.allowMicToggle && actor.role !== 'host') {
+          if (msg.micOn && !canParticipantToggleMic(room, actor)) {
+            actor.micOn = false;
             sendJson(socket, {
               type: 'error',
-              message: 'باز کردن میکروفون توسط میزبان محدود شده است.',
+              message: 'ابتدا دست خود را بلند کنید تا استاد اجازه صحبت بدهد.',
             });
           } else {
             actor.micOn = msg.micOn;
@@ -408,7 +410,13 @@ async function startServer(): Promise<void> {
       }
 
       if (type === 'whiteboard:toggle') {
-        if (actor.role !== 'host' && !room.settings.allowScreenShare) return;
+        if (actor.role !== 'host') {
+          sendJson(socket, {
+            type: 'error',
+            message: 'تخته سفید فقط توسط استاد کلاس قابل کنترل است.',
+          });
+          return;
+        }
         room.whiteboardActive = Boolean(msg.active);
         broadcastToRoom(room.roomId, {
           type: 'whiteboard:toggled',
@@ -419,6 +427,7 @@ async function startServer(): Promise<void> {
       }
 
       if (type === 'whiteboard:stroke') {
+        if (actor.role !== 'host') return;
         const stroke = msg.stroke as WhiteboardStroke | undefined;
         if (!stroke || !stroke.id || !Array.isArray(stroke.points)) return;
         if (addWhiteboardStroke(room, stroke)) {
@@ -428,16 +437,48 @@ async function startServer(): Promise<void> {
       }
 
       if (type === 'whiteboard:clear') {
+        if (actor.role !== 'host') return;
         room.whiteboardStrokes = [];
         broadcastToRoom(room.roomId, { type: 'whiteboard:cleared' });
+        return;
+      }
+
+      if (type === 'host:grant-mic') {
+        if (actor.role !== 'host') return;
+        const target = room.participants.find((p) => p.id === String(msg.targetId || ''));
+        if (!target) return;
+        target.canSpeak = true;
+        target.handRaised = false;
+        target.handRaisedAt = null;
+        broadcastToRoom(room.roomId, { type: 'participant:updated', participant: target });
+        const targetClient = findClientInRoom(room.roomId, target.id);
+        if (targetClient) {
+          sendJson(targetClient.socket, { type: 'host:mic-granted', byHostName: actor.name });
+        }
+        return;
+      }
+
+      if (type === 'host:revoke-mic') {
+        if (actor.role !== 'host') return;
+        const target = room.participants.find((p) => p.id === String(msg.targetId || ''));
+        if (!target || target.role === 'host') return;
+        target.canSpeak = false;
+        target.micOn = false;
+        target.isSpeaking = false;
+        broadcastToRoom(room.roomId, { type: 'participant:updated', participant: target });
+        const targetClient = findClientInRoom(room.roomId, target.id);
+        if (targetClient) {
+          sendJson(targetClient.socket, { type: 'host:force-mute', byHostName: actor.name });
+        }
         return;
       }
 
       if (type === 'host:mute-all') {
         if (actor.role !== 'host') return;
         for (const p of room.participants) {
-          if (p.id !== actor.id && p.micOn) {
+          if (p.id !== actor.id && (p.micOn || p.canSpeak)) {
             p.micOn = false;
+            p.canSpeak = false;
             p.isSpeaking = false;
             broadcastToRoom(room.roomId, { type: 'participant:updated', participant: p });
           }
@@ -451,6 +492,7 @@ async function startServer(): Promise<void> {
         const target = room.participants.find((p) => p.id === String(msg.targetId || ''));
         if (!target) return;
         target.micOn = false;
+        if (target.role !== 'host') target.canSpeak = false;
         target.isSpeaking = false;
         broadcastToRoom(room.roomId, { type: 'participant:updated', participant: target });
         const targetClient = findClientInRoom(room.roomId, target.id);

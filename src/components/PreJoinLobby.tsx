@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { ArrowRight, Settings, Sparkles } from 'lucide-react';
-import type { BackgroundEffect, ParticipantRole, RoomPreviewInfo } from '../shared/types.ts';
+import type {
+  ParticipantRole,
+  RoomPreviewInfo,
+  VisualEffectsConfig,
+} from '../shared/types.ts';
 import {
   MeetBrandLogo,
   MicIcon,
@@ -9,6 +14,12 @@ import {
   VideoCamIcon,
   VideoCamOffIcon,
 } from './MeetIcons.tsx';
+import {
+  VisualEffectsOverlay,
+  getBackgroundBlurClass,
+  getBackgroundStageClass,
+  getVideoFilterCss,
+} from './VisualEffectsOverlay.tsx';
 import { getInitialChar, toPersianDigits } from '../utils/persianTime.ts';
 
 interface PreJoinLobbyProps {
@@ -18,13 +29,13 @@ interface PreJoinLobbyProps {
   defaultName?: string;
   micOn: boolean;
   camOn: boolean;
-  bgEffect: BackgroundEffect;
+  visualEffects: VisualEffectsConfig;
   localStream: MediaStream | null;
   mediaError: string | null;
   audioLevel: number;
   onToggleMic: () => void;
   onToggleCam: () => void;
-  onCycleBgEffect: () => void;
+  onOpenEffects: () => void;
   onOpenSettings: () => void;
   onBackHome: () => void;
   onJoin: (payload: { name: string; role: ParticipantRole; presentImmediately: boolean }) => void;
@@ -37,13 +48,13 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({
   defaultName = '',
   micOn,
   camOn,
-  bgEffect,
+  visualEffects,
   localStream,
   mediaError,
   audioLevel,
   onToggleMic,
   onToggleCam,
-  onCycleBgEffect,
+  onOpenEffects,
   onOpenSettings,
   onBackHome,
   onJoin,
@@ -52,6 +63,9 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({
   const [role, setRole] = useState<ParticipantRole>(defaultAsHost ? 'host' : 'student');
   const [nameError, setNameError] = useState<string | null>(null);
   const [previewInfo, setPreviewInfo] = useState<RoomPreviewInfo | null>(null);
+  const [cameraResolution, setCameraResolution] = useState<{ width: number; height: number } | null>(
+    null,
+  );
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
@@ -80,10 +94,22 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({
     if (!videoEl) return;
     if (localStream && camOn) {
       videoEl.srcObject = localStream;
+      const track = localStream.getVideoTracks()[0];
+      const settings = track?.getSettings?.();
+      if (settings?.width && settings?.height) {
+        setCameraResolution({ width: settings.width, height: settings.height });
+      }
     } else {
       videoEl.srcObject = null;
+      setCameraResolution(null);
     }
   }, [localStream, camOn]);
+
+  const syncVideoDimensions = () => {
+    const el = videoRef.current;
+    if (!el || !el.videoWidth || !el.videoHeight) return;
+    setCameraResolution({ width: el.videoWidth, height: el.videoHeight });
+  };
 
   const handleSubmit = (presentImmediately: boolean) => {
     const clean = name.trim();
@@ -95,42 +121,44 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({
     onJoin({ name: clean, role, presentImmediately });
   };
 
-  const bgFilterClass =
-    bgEffect === 'blur-light'
-      ? 'blur-[2px] scale-[1.02]'
-      : bgEffect === 'blur-strong'
-        ? 'blur-[6px] scale-[1.04]'
-        : '';
+  const bgFilterClass = getBackgroundBlurClass(visualEffects.background);
+  const stageBgClass = getBackgroundStageClass(visualEffects.background) || 'bg-[#202124]';
+  const filterCss = getVideoFilterCss(visualEffects.filter, visualEffects.studioLight);
+  const hasAnyEffect =
+    visualEffects.background !== 'none' ||
+    visualEffects.filter !== 'normal' ||
+    visualEffects.overlay !== 'none' ||
+    visualEffects.studioLight;
 
   const roomTitle = previewInfo?.title || initialTitle || 'کلاس مجازی';
   const activeCount = previewInfo?.participantCount ?? 0;
 
   return (
-    <div className="min-h-screen bg-white text-[#202124] flex flex-col">
+    <div className="min-h-[100dvh] bg-white text-[#202124] flex flex-col">
       {/* Lobby Top Bar */}
-      <header className="px-6 py-4 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <header className="px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={onBackHome}
             aria-label="بازگشت به صفحه اصلی"
-            className="w-10 h-10 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] flex items-center justify-center transition-colors"
+            className="min-w-[44px] min-h-[44px] w-10 h-10 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] flex items-center justify-center transition-colors"
           >
             <ArrowRight className="w-5 h-5" />
           </button>
           <MeetBrandLogo className="w-8 h-8" />
-          <span className="text-xl font-medium text-[#5f6368]">کلاس مجازی</span>
+          <span className="text-lg sm:text-xl font-medium text-[#5f6368] whitespace-nowrap">کلاس مجازی</span>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span dir="ltr" className="text-sm font-mono-code text-[#5f6368] bg-[#f1f3f4] px-3 py-1.5 rounded-md">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <span dir="ltr" className="text-xs sm:text-sm font-mono-code text-[#5f6368] bg-[#f1f3f4] px-2.5 sm:px-3 py-1.5 rounded-md">
             {roomId}
           </span>
           <button
             type="button"
             onClick={onOpenSettings}
             aria-label="تنظیمات دستگاه‌ها"
-            className="w-10 h-10 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] flex items-center justify-center transition-colors"
+            className="min-w-[44px] min-h-[44px] w-10 h-10 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] flex items-center justify-center transition-colors"
           >
             <Settings className="w-5 h-5" />
           </button>
@@ -138,24 +166,54 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({
       </header>
 
       {/* Main Pre-Join Green Room */}
-      <main className="flex-1 flex items-center justify-center px-6 py-6">
-        <div className="w-full max-w-[1140px] grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-4 sm:py-6">
+        <div className="w-full max-w-[1140px] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
           {/* Camera Preview Card */}
-          <div className="lg:col-span-7 flex flex-col gap-3">
-            <div className="relative w-full aspect-video rounded-2xl bg-[#202124] overflow-hidden shadow-lg flex items-center justify-center">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-7 flex flex-col gap-3"
+          >
+            <div
+              className={`relative w-full aspect-video rounded-2xl overflow-hidden shadow-lg flex items-center justify-center transition-colors duration-300 ${stageBgClass}`}
+            >
+              <VisualEffectsOverlay effects={visualEffects} />
+
               {camOn && localStream ? (
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  className={`w-full h-full object-cover -scale-x-100 transition-all ${bgFilterClass}`}
-                />
+                <div className="w-full h-full flex items-center justify-center relative z-[5] bg-[#18191b]/70 overflow-hidden">
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    onLoadedMetadata={syncVideoDimensions}
+                    onResize={syncVideoDimensions}
+                    style={{
+                      ...(filterCss ? { filter: filterCss } : undefined),
+                      ...(cameraResolution
+                        ? { aspectRatio: `${cameraResolution.width} / ${cameraResolution.height}` }
+                        : undefined),
+                    }}
+                    className={`max-w-full max-h-full w-auto h-auto object-contain -scale-x-100 transition-all ${bgFilterClass}`}
+                  />
+                </div>
               ) : (
-                <div className="flex flex-col items-center justify-center gap-4 text-center px-6">
-                  <div className="w-24 h-24 rounded-full bg-[#1a73e8] text-white text-4xl font-medium flex items-center justify-center shadow-md">
+                <div
+                  className="flex flex-col items-center justify-center gap-4 text-center px-6 relative z-[5]"
+                  style={filterCss ? { filter: filterCss } : undefined}
+                >
+                  <motion.div
+                    animate={
+                      micOn && audioLevel > 0.15
+                        ? { scale: [1, 1 + Math.min(0.12, audioLevel * 0.14), 1] }
+                        : { scale: 1 }
+                    }
+                    transition={{ duration: 0.2 }}
+                    className="w-24 h-24 rounded-full bg-[#1a73e8] text-white text-4xl font-medium flex items-center justify-center shadow-md ring-4 ring-white/15"
+                  >
                     {getInitialChar(name || 'شما')}
-                  </div>
+                  </motion.div>
                   <p className="text-sm text-[#e8eaed]">
                     {mediaError
                       ? mediaError
@@ -167,10 +225,10 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({
               )}
 
               {/* Subtle top/bottom scrim */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 to-transparent" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 to-transparent z-10" />
 
               {/* Top-left active audio level meter */}
-              <div className="absolute top-4 right-4 flex items-center gap-1.5 bg-[#202124]/80 px-2.5 py-1.5 rounded-full">
+              <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 bg-[#202124]/80 px-2.5 py-1.5 rounded-full">
                 {[0.2, 0.5, 0.8].map((threshold, idx) => (
                   <span
                     key={threshold}
@@ -183,33 +241,27 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({
               </div>
 
               {/* Floating Visual Effects Button */}
-              <button
+              <motion.button
                 type="button"
-                onClick={onCycleBgEffect}
-                aria-label="تغییر جلوه پس‌زمینه"
-                title="جلوه‌های پس‌زمینه"
-                className={`absolute bottom-4 left-4 h-11 px-3.5 rounded-full flex items-center gap-2 text-xs font-medium transition-colors ${
-                  bgEffect !== 'none'
-                    ? 'bg-[#8ab4f8] text-[#202124]'
+                whileTap={{ scale: 0.94 }}
+                onClick={onOpenEffects}
+                aria-label="جلوه‌های بصری و انیمیشن‌ها"
+                title="جلوه‌های بصری و فیلترها"
+                className={`absolute bottom-4 left-4 z-20 h-11 px-3.5 rounded-full flex items-center gap-2 text-xs font-medium transition-colors ${
+                  hasAnyEffect
+                    ? 'bg-[#8ab4f8] text-[#202124] shadow-md'
                     : 'bg-[#202124]/75 text-white hover:bg-[#3c4043]'
                 }`}
               >
                 <Sparkles className="w-4 h-4" />
-                <span>
-                  {bgEffect === 'none'
-                    ? 'جلوه‌ها'
-                    : bgEffect === 'blur-light'
-                      ? 'محو ملایم'
-                      : bgEffect === 'blur-strong'
-                        ? 'محو قوی'
-                        : 'پس‌زمینه'}
-                </span>
-              </button>
+                <span>{hasAnyEffect ? 'جلوه فعال' : 'جلوه‌ها و افکت'}</span>
+              </motion.button>
 
               {/* Center Mic & Cam Controls */}
-              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-4">
-                <button
+              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-4">
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.9 }}
                   onClick={onToggleMic}
                   aria-label={micOn ? 'خاموش کردن میکروفون' : 'روشن کردن میکروفون'}
                   className={`w-14 h-14 rounded-full flex items-center justify-center transition-colors shadow-md border ${
@@ -219,10 +271,11 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({
                   }`}
                 >
                   {micOn ? <MicIcon className="w-6 h-6" /> : <MicOffIcon className="w-6 h-6" />}
-                </button>
+                </motion.button>
 
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.9 }}
                   onClick={onToggleCam}
                   aria-label={camOn ? 'خاموش کردن دوربین' : 'روشن کردن دوربین'}
                   className={`w-14 h-14 rounded-full flex items-center justify-center transition-colors shadow-md border ${
@@ -232,7 +285,7 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({
                   }`}
                 >
                   {camOn ? <VideoCamIcon className="w-6 h-6" /> : <VideoCamOffIcon className="w-6 h-6" />}
-                </button>
+                </motion.button>
               </div>
             </div>
 
@@ -247,7 +300,7 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({
               </button>
               <span>افکت‌های صوتی استاندارد کلاس مجازی فعال است</span>
             </div>
-          </div>
+          </motion.div>
 
           {/* Right Join Info Panel */}
           <div className="lg:col-span-5 flex flex-col items-center lg:items-stretch text-center lg:text-right">
@@ -332,6 +385,12 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({
               </div>
             </div>
 
+            {role === 'student' && (
+              <p className="w-full mb-4 text-xs text-[#5f6368] leading-5">
+                میکروفون دانشجویان در ورود به کلاس بسته است و پس از بلند کردن دست و تایید استاد باز می‌شود.
+              </p>
+            )}
+
             {previewInfo?.isLocked && role !== 'host' && (
               <div className="w-full mb-4 px-4 py-2.5 rounded-lg bg-[#fce8e6] text-[#c5221f] text-xs">
                 ورود شرکت‌کنندگان جدید به این کلاس توسط میزبان قفل شده است.
@@ -343,18 +402,20 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({
               <button
                 type="button"
                 onClick={() => handleSubmit(false)}
-                className="h-12 px-7 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white font-medium text-[15px] shadow-sm transition-colors whitespace-nowrap"
+                className="min-h-[48px] h-12 px-7 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white font-medium text-[15px] shadow-sm transition-colors whitespace-nowrap"
               >
                 اکنون بپیوندید
               </button>
-              <button
-                type="button"
-                onClick={() => handleSubmit(true)}
-                className="h-12 px-5 rounded-full border border-[#dadce0] hover:bg-[#f1f3f4] text-[#1a73e8] font-medium text-sm inline-flex items-center gap-2 transition-colors whitespace-nowrap"
-              >
-                <PresentToAllIcon className="w-4 h-4" />
-                <span>ارائه صفحه</span>
-              </button>
+              {role === 'host' && (
+                <button
+                  type="button"
+                  onClick={() => handleSubmit(true)}
+                  className="min-h-[48px] h-12 px-5 rounded-full border border-[#dadce0] hover:bg-[#f1f3f4] text-[#1a73e8] font-medium text-sm inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  <PresentToAllIcon className="w-4 h-4" />
+                  <span>ارائه صفحه</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

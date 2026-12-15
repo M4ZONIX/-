@@ -63,12 +63,19 @@ export function pickAvatarColor(name: string, indexHint = 0): string {
   return MEET_AVATAR_COLORS[hash % MEET_AVATAR_COLORS.length] ?? '#1a73e8';
 }
 
+export function canParticipantToggleMic(
+  room: Pick<RoomSnapshot, 'settings'>,
+  participant: Pick<Participant, 'role' | 'canSpeak'>,
+): boolean {
+  return participant.role === 'host' || room.settings.allowMicToggle || participant.canSpeak;
+}
+
 export function createInitialRoom(roomId: string, title = 'کلاس مجازی'): RoomSnapshot {
   const now = Date.now();
   const defaultSettings: RoomSettings = {
     allowChat: true,
     allowScreenShare: true,
-    allowMicToggle: true,
+    allowMicToggle: false,
     isLocked: false,
     hostName: '',
   };
@@ -105,11 +112,14 @@ export function addOrUpdateParticipant(
   const existingIndex = room.participants.findIndex((p) => p.id === input.id);
   if (existingIndex >= 0) {
     const existing = room.participants[existingIndex];
+    const canSpeak = input.role === 'host' ? true : existing.canSpeak;
+    const allowedMic = canParticipantToggleMic(room, { role: input.role, canSpeak });
     const updated: Participant = {
       ...existing,
       name: cleanName,
       role: input.role,
-      micOn: input.micOn,
+      canSpeak,
+      micOn: allowedMic ? input.micOn : false,
       camOn: input.camOn,
     };
     room.participants[existingIndex] = updated;
@@ -132,12 +142,15 @@ export function addOrUpdateParticipant(
     input.role === 'host' || (!hasHostAlready && room.participants.length === 0)
       ? 'host'
       : 'student';
+  const canSpeak = effectiveRole === 'host';
+  const allowedMic = canParticipantToggleMic(room, { role: effectiveRole, canSpeak });
 
   const participant: Participant = {
     id: input.id,
     name: cleanName,
     role: effectiveRole,
-    micOn: effectiveRole === 'student' && !room.settings.allowMicToggle ? false : input.micOn,
+    micOn: allowedMic ? input.micOn : false,
+    canSpeak,
     camOn: input.camOn,
     handRaised: false,
     handRaisedAt: null,
